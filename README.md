@@ -1,287 +1,169 @@
-# Distributed Job Scheduling & Real-Time Monitoring Platform
+# Job Scheduler
 
-A production-grade backend system with a minimal admin UI for scheduling, executing, and monitoring background jobs with full observability.
+A distributed, robust, and scalable job scheduling platform built with Node.js, Express, React, Redis, BullMQ, and PostgreSQL. 
 
-![Architecture](https://img.shields.io/badge/Architecture-Microservices-blue)
-![Node.js](https://img.shields.io/badge/Node.js-20-green)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)
-![Docker](https://img.shields.io/badge/Docker-Compose-blue)
+The Job Scheduler is designed to reliably execute asynchronous background jobs, handle retries with exponential backoff, and provide a sleek real-time monitoring dashboard for system administrators and developers.
 
-## 🏗️ Architecture Overview
+## Why it Exists
+In modern microservice architectures, executing heavy background tasks (like sending emails, processing webhooks, or generating reports) synchronously can bottleneck API performance and lead to poor user experiences. Job Scheduler decouples these tasks from your main application thread, ensuring that failures are retried safely, resources are used efficiently, and developers have full visibility into the job lifecycle.
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              CLIENT LAYER                                    │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                    React Admin Dashboard                             │   │
-│  │    Login/Signup │ Dashboard │ Jobs List │ Job Details │ Create Job  │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                      │
-                                      ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              API LAYER                                       │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                    Express.js + TypeScript                          │   │
-│  │    /auth/* │ /jobs/* │ /metrics (Prometheus)                        │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                      │
-                    ┌─────────────────┼─────────────────┐
-                    ▼                 ▼                 ▼
-          ┌─────────────────┐ ┌─────────────┐ ┌─────────────────┐
-          │   PostgreSQL    │ │    Redis    │ │   BullMQ        │
-          │   (Job State)   │ │   (Queue)   │ │   (Job Queue)   │
-          └─────────────────┘ └─────────────┘ └─────────────────┘
-                    ▲                                   │
-                    │                                   ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           WORKER LAYER                                       │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐                   │
-│  │ Email Worker  │  │Webhook Worker │  │ Report Worker │                   │
-│  │  (Nodemailer) │  │   (Axios)     │  │ (Heavy Comp)  │                   │
-│  └───────────────┘  └───────────────┘  └───────────────┘                   │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                      │
-                                      ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                        OBSERVABILITY LAYER                                   │
-│  ┌─────────────────────────┐  ┌─────────────────────────┐                  │
-│  │      Prometheus         │  │        Grafana          │                  │
-│  │   (Metrics Scraping)    │  │     (Dashboards)        │                  │
-│  └─────────────────────────┘  └─────────────────────────┘                  │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+---
 
-## ⚡ Features
+## Architecture Overview
 
-### Core Functionality
-- **JWT Authentication** - Secure signup/login with bcrypt password hashing
-- **3 Job Types** - Email, Webhook, and Report generation
-- **Job Lifecycle** - Full state machine with status tracking
-- **Retry Logic** - Exponential backoff with configurable max attempts
-- **Dead Letter Queue** - Automatic DLQ for permanently failed jobs
-- **Job Scheduling** - Immediate or delayed job execution
+The system is split into two main components:
+1. **Backend API & Workers:** A Node.js service that exposes RESTful endpoints to create and manage jobs, and worker processes that consume jobs from the queues.
+2. **Frontend Dashboard:** A React + Vite SPA that provides real-time insights, metrics, and controls over the job queues.
 
-### Observability
-- **Prometheus Metrics** - Jobs created, completed, failed, retries, duration
-- **Grafana Dashboards** - Pre-configured with 9 panels
-- **State History** - Complete audit trail of job transitions
+### Job Scheduling Flow
+1. **Creation**: An API request is made to `POST /api/jobs` containing the job payload and type.
+2. **Queuing**: The backend validates the request and enqueues it into the respective Redis-backed BullMQ queue.
+3. **Processing**: Background worker processes continuously poll the queues and pick up pending jobs.
+4. **Execution**: The worker executes the specific job logic (e.g., sending an email via SMTP or making an HTTP POST for a webhook).
+5. **Completion**: Upon success, the job is marked as completed. The result is logged into the PostgreSQL database for historical tracking.
 
-### Admin Dashboard
-- **Dashboard** - Real-time stats and charts
-- **Jobs Management** - List, filter, view details
-- **Job Actions** - Retry failed jobs, cancel pending
-- **Job Creation** - Dynamic forms for each job type
+### Worker Flow & Queuing Design (Redis + BullMQ)
+The platform heavily utilizes **Redis** for fast, in-memory queue management, powered by **BullMQ**.
+We define three distinct queues to prevent noisy-neighbor problems:
+- `email-jobs`
+- `webhook-jobs`
+- `report-jobs`
 
-## 🚀 Quick Start
+### Retry and Failure Handling
+Network requests fail. That's a given. To handle this:
+- **Exponential Backoff**: Failed jobs are automatically retried up to 3 times, with increasing delays between attempts (e.g., 1s, 2s, 4s).
+- **Dead Letter Queue (DLQ)**: If a job exhausts all its retry attempts, it is moved to a Dead Letter Queue. Administrators can manually inspect and requeue these jobs from the dashboard.
+- **State Machine**: Jobs transition through a strict state machine (`created` -> `queued` -> `running` -> `completed` / `failed` -> `dead_letter`).
 
-### Prerequisites
+---
+
+## Tech Stack
+
+**Backend**
+- JavaScript (Node.js / ESM)
+- Express.js
+- BullMQ (Queue Management)
+- Redis (Queue Datastore)
+- PostgreSQL (Persistent Job Storage & History)
+
+**Frontend**
+- JavaScript (React / Vite)
+- Tailwind CSS / Vanilla CSS
+- Recharts (Metrics visualization)
+
+**Infrastructure**
 - Docker & Docker Compose
-- Node.js 20+ (for local development)
+- Prometheus & Grafana (Metrics & Alerting)
 
-### Start with Docker Compose
+---
 
-```bash
-# Clone and enter directory
-cd "work distributed"
-
-# Start all services
-docker-compose up -d
-
-# Wait for services to be ready (about 30 seconds)
-docker-compose ps
-
-# Run database migrations
-docker-compose exec api npm run migrate
-
-# Seed demo data (optional)
-docker-compose exec api npm run seed
-```
-
-### Access Points
-
-| Service | URL | Description |
-|---------|-----|-------------|
-| **Frontend** | http://localhost | Admin Dashboard |
-| **API** | http://localhost:3000 | REST API |
-| **Grafana** | http://localhost:3002 | Metrics Dashboards |
-| **Prometheus** | http://localhost:9090 | Metrics Server |
-
-### Demo Credentials
-```
-Email: demo@example.com
-Password: demo123
-```
-
-## 📁 Project Structure
+## Folder Structure
 
 ```
-work distributed/
+.
 ├── backend/
 │   ├── src/
-│   │   ├── auth/            # Authentication (service, controller, routes)
-│   │   ├── config/          # Database, Redis, app configuration
-│   │   ├── jobs/            # Job model, service, controller, routes
-│   │   ├── metrics/         # Prometheus metrics service
-│   │   ├── middlewares/     # Auth, error handling
-│   │   ├── migrations/      # SQL migrations
-│   │   ├── queues/          # BullMQ queue manager, producer
-│   │   ├── scripts/         # Migration runner, seed script
-│   │   ├── workers/         # Email, Webhook, Report workers
-│   │   ├── app.ts           # Express app setup
-│   │   └── server.ts        # Server entry point
-│   ├── Dockerfile           # API container
-│   └── Dockerfile.worker    # Worker container
+│   │   ├── app.js         # Express app setup
+│   │   ├── config/        # DB and Redis configurations
+│   │   ├── jobs/          # Job models, controllers, and services
+│   │   ├── queues/        # BullMQ queue managers and producers
+│   │   ├── workers/       # Worker processes for each job type
+│   │   └── server.js      # Main entry point
+│   ├── Dockerfile
+│   └── package.json
 ├── frontend/
 │   ├── src/
-│   │   ├── components/      # Layout component
-│   │   ├── context/         # Auth context
-│   │   ├── pages/           # All page components
-│   │   └── services/        # API service
-│   ├── Dockerfile           # Frontend container
-│   └── nginx.conf           # Nginx configuration
-├── prometheus/
-│   └── prometheus.yml       # Prometheus scrape config
-├── grafana/
-│   ├── provisioning/        # Auto-provisioning config
-│   └── dashboards/          # Dashboard JSON
-├── docker-compose.yml       # Container orchestration
-└── README.md
+│   │   ├── components/    # Reusable React components
+│   │   ├── pages/         # Dashboard, Login, and Job lists
+│   │   ├── services/      # API integration
+│   │   └── main.jsx       # React entry point
+│   ├── Dockerfile
+│   └── package.json
+└── docker-compose.yml     # Complete infrastructure orchestration
 ```
 
-## 🔌 API Endpoints
+---
+
+## Getting Started
+
+### Prerequisites
+- Node.js (v20+)
+- Docker & Docker Compose
+
+### Docker Setup (Recommended)
+The easiest way to run the entire stack (PostgreSQL, Redis, Backend, Frontend, Prometheus, Grafana) is via Docker.
+
+```bash
+# Clone the repository
+git clone https://github.com/Hemanshu004/Job-Scheduler.git
+cd Job-Scheduler
+
+# Start the infrastructure
+docker-compose up -d --build
+```
+
+- **Frontend Dashboard**: `http://localhost:5173`
+- **Backend API**: `http://localhost:3000`
+- **Grafana Metrics**: `http://localhost:3001`
+
+### Local Setup
+If you prefer running the Node.js apps natively:
+
+1. **Start dependencies**
+   ```bash
+   docker-compose up -d postgres redis
+   ```
+
+2. **Backend Setup**
+   ```bash
+   cd backend
+   npm install
+   npm run migrate
+   npm run seed
+   npm run dev
+   ```
+   *In a separate terminal, start the worker:*
+   ```bash
+   cd backend
+   npm run worker
+   ```
+
+3. **Frontend Setup**
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+---
+
+## API Endpoints
 
 ### Authentication
-```
-POST /auth/signup    - Create account
-POST /auth/login     - Get JWT token
-GET  /auth/me        - Get current user (protected)
-```
+- `POST /api/auth/register` - Create a new user account
+- `POST /api/auth/login` - Authenticate and receive a JWT
 
-### Jobs (All Protected)
-```
-POST   /jobs              - Create job
-GET    /jobs              - List jobs (with filters)
-GET    /jobs/stats        - Get job statistics
-GET    /jobs/timeline     - Get jobs over time
-GET    /jobs/:id          - Get job details + history
-POST   /jobs/:id/retry    - Retry failed job
-POST   /jobs/:id/cancel   - Cancel pending job
-```
+### Jobs
+- `POST /api/jobs` - Create a new job
+  ```json
+  {
+    "type": "email",
+    "payload": { "to": "user@example.com", "subject": "Welcome", "body": "Hello!" }
+  }
+  ```
+- `GET /api/jobs` - List all jobs (supports filtering and pagination)
+- `GET /api/jobs/:id` - Get job details and state history
+- `POST /api/jobs/:id/cancel` - Cancel a pending job
+- `POST /api/jobs/:id/retry` - Manually retry a failed/dead-letter job
 
-### Metrics
-```
-GET /metrics    - Prometheus format metrics
-```
+### System
+- `GET /health` - API Health check
+- `GET /metrics` - Prometheus metrics
 
-## 📊 Job State Machine
+---
 
-```
-CREATED ──► QUEUED ──► RUNNING ──► COMPLETED
-                │           │
-                │           ▼
-                │        FAILED ──► RETRYING ──► (back to QUEUED)
-                │           │
-                │           ▼
-                │      DEAD_LETTER
-                │
-                ▼
-           CANCELLED
-```
-
-## 📈 Prometheus Metrics
-
-| Metric | Type | Labels | Description |
-|--------|------|--------|-------------|
-| `jobs_created_total` | Counter | job_type | Total jobs created |
-| `jobs_completed_total` | Counter | job_type | Successfully completed |
-| `jobs_failed_total` | Counter | job_type | Permanently failed |
-| `job_retry_total` | Counter | job_type | Retry attempts |
-| `job_execution_duration_seconds` | Histogram | job_type, status | Job duration |
-| `jobs_active` | Gauge | job_type | Currently running |
-
-## 🎨 Grafana Dashboards
-
-Pre-configured panels:
-1. **Jobs Over Time** - Line chart of job throughput
-2. **Status Distribution** - Pie chart of job statuses
-3. **Retry Rate** - Line chart of retry percentage
-4. **Execution Latency** - p50 and p95 latency
-5. **Failed Jobs Table** - Breakdown by type
-6. **Stats Cards** - Total, completed, failed, retries
-
-## 🔧 Design Decisions
-
-| Decision | Rationale |
-|----------|-----------|
-| **BullMQ** | Superior TypeScript support, better performance than Bull, native delayed jobs |
-| **Separate Worker Process** | Horizontal scaling, process isolation, independent deployments |
-| **PostgreSQL for Job State** | ACID compliance, complex queries, reliable persistence |
-| **Redis for Queues** | In-memory speed, BullMQ native support |
-| **State History Table** | Complete audit trail, debugging, compliance |
-| **Exponential Backoff** | Prevents thundering herd, respects external rate limits |
-| **Idempotency Keys** | Prevents duplicate job creation |
-| **Prometheus + Grafana** | Industry standard, extensible, production-ready |
-
-## 🧪 Local Development
-
-```bash
-# Install backend dependencies
-cd backend && npm install
-
-# Install frontend dependencies
-cd ../frontend && npm install
-
-# Start infrastructure only
-docker-compose up -d postgres redis
-
-# Create .env from example
-cp backend/.env.example backend/.env
-
-# Run migrations
-cd backend && npm run migrate
-
-# Start API in dev mode
-npm run dev
-
-# Start worker (separate terminal)
-npm run worker
-
-# Start frontend (separate terminal)
-cd ../frontend && npm run dev
-```
-
-## 🐛 Troubleshooting
-
-### Services won't start
-```bash
-# Check logs
-docker-compose logs api
-docker-compose logs worker
-
-# Restart services
-docker-compose restart
-```
-
-### Database connection issues
-```bash
-# Ensure postgres is healthy
-docker-compose ps postgres
-
-# Check postgres logs
-docker-compose logs postgres
-```
-
-### Jobs not processing
-```bash
-# Check worker is running
-docker-compose ps worker
-
-# Check Redis connection
-docker-compose exec redis redis-cli ping
-```
-
-## 📝 License
-
-MIT
+## Future Improvements
+- Add support for cron-based recurring jobs.
+- Implement WebSocket events for real-time frontend UI updates without polling.
+- Add multi-tenant support for SaaS deployment.
+- Introduce priority queues for urgent tasks.

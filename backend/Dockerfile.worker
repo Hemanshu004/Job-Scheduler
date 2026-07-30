@@ -1,16 +1,4 @@
-# Build stage
-FROM node:20-alpine AS builder
-
-WORKDIR /app
-
-COPY package*.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
-
-# Production stage
-FROM node:20-alpine AS production
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -19,10 +7,9 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/src/migrations ./dist/migrations
+COPY src ./src
 
 # Set ownership
 RUN chown -R nodejs:nodejs /app
@@ -33,4 +20,4 @@ ENV NODE_ENV=production
 EXPOSE 3001
 
 # Worker entry point
-CMD ["node", "dist/workers/index.js"]
+CMD ["node", "src/workers/index.js"]

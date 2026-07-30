@@ -2,15 +2,15 @@
   "name": "job-scheduler-backend",
   "version": "1.0.0",
   "description": "Distributed Job Scheduling & Real-Time Monitoring Platform - Backend API",
-  "main": "dist/server.js",
+  "main": "src/server.js",
+  "type": "module",
   "scripts": {
-    "dev": "nodemon --exec ts-node src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
-    "worker": "ts-node src/workers/index.ts",
-    "worker:prod": "node dist/workers/index.js",
-    "migrate": "ts-node src/scripts/migrate.ts",
-    "seed": "ts-node src/scripts/seed.ts"
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "worker": "node src/workers/index.js",
+    "worker:prod": "node src/workers/index.js",
+    "migrate": "node src/scripts/migrate.js",
+    "seed": "node src/scripts/seed.js"
   },
   "dependencies": {
     "axios": "^1.6.2",
@@ -25,18 +25,5 @@
     "pg": "^8.11.3",
     "prom-client": "^15.1.0",
     "uuid": "^9.0.1"
-  },
-  "devDependencies": {
-    "@types/bcrypt": "^5.0.2",
-    "@types/cors": "^2.8.17",
-    "@types/express": "^4.17.21",
-    "@types/jsonwebtoken": "^9.0.5",
-    "@types/node": "^20.10.4",
-    "@types/nodemailer": "^6.4.14",
-    "@types/pg": "^8.10.9",
-    "@types/uuid": "^9.0.7",
-    "nodemon": "^3.0.2",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.3.3"
   }
 }
