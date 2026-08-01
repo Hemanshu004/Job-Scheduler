@@ -53,7 +53,6 @@ Network requests fail. That's a given. To handle this:
 
 **Infrastructure**
 - Docker & Docker Compose
-- Prometheus & Grafana (Metrics & Alerting)
 
 ---
 
